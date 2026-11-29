@@ -1,5 +1,6 @@
 package com.example.urlshortener;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -27,7 +28,7 @@ class RangeExhaustionTest extends IntegrationTestSupport {
 
             mockMvc.perform(post("/api/urls")
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"url\":\"https://example.com/exhausted\"}"))
+                            .content("{\"url\":\"https://example.com/exhausted/" + UUID.randomUUID() + "\"}"))
                     .andExpect(status().isServiceUnavailable());
         } finally {
             jdbcTemplate.update("UPDATE key_range SET next_start = ? WHERE name = ?", original, KeyRange.SHORT_URL);
