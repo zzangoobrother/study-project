@@ -12,10 +12,11 @@ class RangeShortUrlCreatorConstructorTest {
     void rejectsNonPositiveMaxAttempts() {
         RangeNumberIssuer issuer = mock(RangeNumberIssuer.class);
         ShortUrlInserter inserter = mock(ShortUrlInserter.class);
+        UrlIndexStore urlIndex = mock(UrlIndexStore.class);
 
-        assertThatThrownBy(() -> new RangeShortUrlCreator(issuer, inserter, 1L, 0))
+        assertThatThrownBy(() -> new RangeShortUrlCreator(issuer, inserter, urlIndex, 1L, 0))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new RangeShortUrlCreator(issuer, inserter, 1L, -1))
+        assertThatThrownBy(() -> new RangeShortUrlCreator(issuer, inserter, urlIndex, 1L, -1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
