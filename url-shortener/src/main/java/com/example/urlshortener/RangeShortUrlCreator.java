@@ -91,12 +91,22 @@ class RangeShortUrlCreator implements ShortUrlCreator {
             return ownKey;
         } catch (DataIntegrityViolationException e) {
             // 동시 요청이 먼저 인덱스를 차지했다. 그 키를 따른다. (DataAccessException 의 하위 타입이라 먼저 잡는다)
+            return readWinnerOrOwn(urlHash, ownKey);
+        } catch (DataAccessException e) {
+            log.warn("url_index 쓰기 실패, 인덱스 없이 자기 키를 반환한다: {}", ownKey, e);
+            return ownKey;
+        }
+    }
+
+    // catch 블록 안에서 던진 예외는 같은 try 의 다른 catch 가 잡지 못하므로 재조회 실패를 여기서 따로 처리한다.
+    private String readWinnerOrOwn(byte[] urlHash, String ownKey) {
+        try {
             return urlIndex.findShortKey(urlHash).orElseGet(() -> {
                 log.warn("url_index 충돌 후 승자 키를 읽지 못해 자기 키를 반환한다: {}", ownKey);
                 return ownKey;
             });
         } catch (DataAccessException e) {
-            log.warn("url_index 쓰기 실패, 인덱스 없이 자기 키를 반환한다: {}", ownKey, e);
+            log.warn("url_index 승자 키 재조회 실패, 자기 키를 반환한다: {}", ownKey, e);
             return ownKey;
         }
     }

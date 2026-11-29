@@ -11,6 +11,7 @@ import org.springframework.dao.DuplicateKeyException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.AdditionalMatchers.aryEq;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -60,7 +61,7 @@ class RangeShortUrlCreatorDedupTest {
 
         assertThat(key).isEqualTo(keyOf(0));
         InOrder order = inOrder(inserter, urlIndex);
-        order.verify(inserter).insert(any(ShortUrl.class));
+        order.verify(inserter).insert(argThat(s -> key.equals(s.getShortKey()) && URL.equals(s.getOriginalUrl())));
         order.verify(urlIndex).insert(aryEq(hash), eq(key));
     }
 
@@ -75,6 +76,16 @@ class RangeShortUrlCreatorDedupTest {
 
     @Test
     void indexConflictWithoutWinnerReturnsOwnKey() {
+        doThrow(new DuplicateKeyException("dup")).when(urlIndex).insert(any(byte[].class), any());
+
+        assertThat(creator.create(URL)).isEqualTo(keyOf(0));
+    }
+
+    @Test
+    void indexConflictWinnerReadFailureReturnsOwnKey() {
+        when(urlIndex.findShortKey(any(byte[].class)))
+                .thenReturn(Optional.empty())
+                .thenThrow(new DataAccessResourceFailureException("down"));
         doThrow(new DuplicateKeyException("dup")).when(urlIndex).insert(any(byte[].class), any());
 
         assertThat(creator.create(URL)).isEqualTo(keyOf(0));
