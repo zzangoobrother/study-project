@@ -1,5 +1,6 @@
 package com.example.urlshortener;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,7 +49,7 @@ class RangeStrategyTest extends IntegrationTestSupport {
     void keysAreSevenBase62Chars() {
         Set<String> keys = new HashSet<>();
         for (int i = 0; i < 200; i++) {
-            String key = creator.create("https://example.com/k" + i);
+            String key = creator.create("https://example.com/k" + i + "/" + UUID.randomUUID());
             assertThat(key).matches("^[0-9a-zA-Z]{7}$");
             keys.add(key);
         }
@@ -59,10 +60,10 @@ class RangeStrategyTest extends IntegrationTestSupport {
     void keyDecodesBackToIssuedNumber() {
         FeistelPermutation feistel = FeistelPermutation.forShortKey(feistelSecret);
         // 워밍업: 발급기가 범위를 들고 있게 한다
-        creator.create("https://example.com/warmup");
+        creator.create("https://example.com/warmup/" + UUID.randomUUID());
         long before = nextStart();
-        String k1 = creator.create("https://example.com/d1");
-        String k2 = creator.create("https://example.com/d2");
+        String k1 = creator.create("https://example.com/d1/" + UUID.randomUUID());
+        String k2 = creator.create("https://example.com/d2/" + UUID.randomUUID());
         long after = nextStart();
 
         // 블록 경계 판정은 결과가 아니라 DB 상태로 한다. 그 사이 새 할당이 없었으면 같은 블록이다.
@@ -75,14 +76,14 @@ class RangeStrategyTest extends IntegrationTestSupport {
     void skipsKeyAlreadyTakenByAnotherStrategy() {
         FeistelPermutation feistel = FeistelPermutation.forShortKey(feistelSecret);
         // k1 생성이 워밍업을 겸한다
-        String k1 = creator.create("https://example.com/s1");
+        String k1 = creator.create("https://example.com/s1/" + UUID.randomUUID());
         long n = numberOf(k1, feistel);
         String taken = Base62.encodePadded(feistel.permute(n + 1), 7);
-        String otherUrl = "https://example.com/other-strategy";
+        String otherUrl = "https://example.com/other-strategy/" + UUID.randomUUID();
         repository.save(ShortUrl.create(otherUrl, taken));
         try {
             long before = nextStart();
-            String k2 = creator.create("https://example.com/s2");
+            String k2 = creator.create("https://example.com/s2/" + UUID.randomUUID());
             long after = nextStart();
             long n2 = numberOf(k2, feistel);
 
@@ -101,7 +102,7 @@ class RangeStrategyTest extends IntegrationTestSupport {
     @Test
     void paddedKeyRedirects() throws Exception {
         String key = Base62.encodePadded(12345, 7);
-        String url = "https://example.com/padded";
+        String url = "https://example.com/padded/" + UUID.randomUUID();
         repository.save(ShortUrl.create(url, key));
         try {
             mockMvc.perform(get("/" + key))

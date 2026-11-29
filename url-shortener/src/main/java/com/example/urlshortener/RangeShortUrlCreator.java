@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 
 /**
  * 범위 할당 카운터 번호를 Feistel 순열로 섞어 7자리 Base62 키를 만든다.
@@ -92,7 +93,9 @@ class RangeShortUrlCreator implements ShortUrlCreator {
         } catch (DataIntegrityViolationException e) {
             // 동시 요청이 먼저 인덱스를 차지했다. 그 키를 따른다. (DataAccessException 의 하위 타입이라 먼저 잡는다)
             return readWinnerOrOwn(urlHash, ownKey);
-        } catch (DataAccessException e) {
+        } catch (DataAccessException | TransactionException e) {
+            // REQUIRES_NEW 프록시의 커넥션 획득 실패(CannotCreateTransactionException)나 커밋 실패(TransactionSystemException)는
+            // DataAccessException 이 아니므로 함께 잡는다. short_url 은 이미 커밋됐으니 인덱스 때문에 생성을 실패시키지 않는다.
             log.warn("url_index 쓰기 실패, 인덱스 없이 자기 키를 반환한다: {}", ownKey, e);
             return ownKey;
         }
@@ -105,7 +108,7 @@ class RangeShortUrlCreator implements ShortUrlCreator {
                 log.warn("url_index 충돌 후 승자 키를 읽지 못해 자기 키를 반환한다: {}", ownKey);
                 return ownKey;
             });
-        } catch (DataAccessException e) {
+        } catch (DataAccessException | TransactionException e) {
             log.warn("url_index 승자 키 재조회 실패, 자기 키를 반환한다: {}", ownKey, e);
             return ownKey;
         }

@@ -20,8 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>왜 최신 읽기가 REQUIRES_NEW readOnly 인가: 호출자 트랜잭션의 REPEATABLE READ 스냅샷에 갇혀
  * 다른 트랜잭션이 방금 커밋한 행을 못 보는 일을 피한다(ShortUrlFreshReader 와 같은 이유).
  *
- * <p>왜 외래 키가 없는가: 쓰기 순서가 어긋나 일시적으로 불일치해도 막히지 않아야 하고,
- * 샤드·KV 로 옮겨도 성립하는 구조를 유지하기 위해서다.
+ * <p>왜 외래 키가 없는가: 두 가지 이유다. 첫째, KV 저장소나 샤드에는 외래 키가 없으므로 그런 구조로 옮겨도
+ * 성립해야 한다. 둘째, 외래 키가 있으면 끊긴 인덱스를 만들 수 없어 끊긴 인덱스 시연(claim 3)이 불가능해진다.
  */
 @Component
 class UrlIndexStore {

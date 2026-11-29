@@ -7,6 +7,7 @@ import org.mockito.InOrder;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -17,6 +18,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -72,6 +74,8 @@ class RangeShortUrlCreatorDedupTest {
         doThrow(new DuplicateKeyException("dup")).when(urlIndex).insert(any(byte[].class), any());
 
         assertThat(creator.create(URL)).isEqualTo("WINNER1");
+        // 승자 재조회도 같은 해시로 한다
+        verify(urlIndex, times(2)).findShortKey(aryEq(hash));
     }
 
     @Test
@@ -79,6 +83,7 @@ class RangeShortUrlCreatorDedupTest {
         doThrow(new DuplicateKeyException("dup")).when(urlIndex).insert(any(byte[].class), any());
 
         assertThat(creator.create(URL)).isEqualTo(keyOf(0));
+        verify(urlIndex, times(2)).findShortKey(aryEq(hash));
     }
 
     @Test
@@ -86,6 +91,24 @@ class RangeShortUrlCreatorDedupTest {
         when(urlIndex.findShortKey(any(byte[].class)))
                 .thenReturn(Optional.empty())
                 .thenThrow(new DataAccessResourceFailureException("down"));
+        doThrow(new DuplicateKeyException("dup")).when(urlIndex).insert(any(byte[].class), any());
+
+        assertThat(creator.create(URL)).isEqualTo(keyOf(0));
+    }
+
+    @Test
+    void indexInsertTxBeginFailureReturnsOwnKey() {
+        // REQUIRES_NEW 프록시의 커넥션 획득 실패는 DataAccessException 이 아니라 TransactionException 이다
+        doThrow(new CannotCreateTransactionException("x")).when(urlIndex).insert(any(byte[].class), any());
+
+        assertThat(creator.create(URL)).isEqualTo(keyOf(0));
+    }
+
+    @Test
+    void winnerReadTxBeginFailureReturnsOwnKey() {
+        when(urlIndex.findShortKey(any(byte[].class)))
+                .thenReturn(Optional.empty())
+                .thenThrow(new CannotCreateTransactionException("x"));
         doThrow(new DuplicateKeyException("dup")).when(urlIndex).insert(any(byte[].class), any());
 
         assertThat(creator.create(URL)).isEqualTo(keyOf(0));

@@ -99,6 +99,9 @@ class RangeUrlIndexTest extends IntegrationTestSupport {
         assertThat(creator.create(other)).isNotEqualTo(first);
     }
 
+    // 주의: 16 스레드가 매번 인덱스 충돌 경로를 타는 것은 보장되지 않는다(타이밍에 따라 충돌 없이 끝날 수 있다).
+    // 그래서 이 테스트만으로는 충돌 처리가 깨져도 결정적으로 잡지 못한다.
+    // 충돌 경로의 결정적 증명은 RangeShortUrlCreatorDedupTest.indexConflictReturnsWinnerKey 가 맡는다.
     @Test
     void concurrentSameUrlConvergesToOneKey() throws Exception {
         String url = newUrl();
@@ -174,7 +177,10 @@ class RangeUrlIndexTest extends IntegrationTestSupport {
                 .andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<String>read(body, "$.shortKey")).isEqualTo(dangling);
 
-        // 캐시를 비우기 전에는 POST 의 L2 기록 때문에 302 일 수 있다. 비운 뒤에야 DB 의 실제 상태가 드러난다
+        // 캐시가 끊긴 링크를 가린다: POST 가 L2 에 "찾음" 을 기록해 두었으므로 L2 TTL(1일) 동안은 302 다.
+        // 같은 URL 을 다시 POST 할 때마다 이 TTL 이 갱신된다.
+        mockMvc.perform(get("/" + dangling)).andExpect(status().isFound());
+        // 캐시를 비운 뒤에야 DB 의 실제 상태(끊긴 링크)가 드러난다
         clearCaches();
         mockMvc.perform(get("/" + dangling)).andExpect(status().isNotFound());
     }
