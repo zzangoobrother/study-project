@@ -1,5 +1,6 @@
 package com.example.urlshortener;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
@@ -24,6 +25,19 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
     @Autowired
     KeyRangeAllocator allocator;
 
+    private final List<ExecutorService> prefetchExecutors = new ArrayList<>();
+
+    @AfterEach
+    void shutdownPrefetchExecutors() {
+        prefetchExecutors.forEach(ExecutorService::shutdownNow);
+    }
+
+    private RangeNumberIssuer newIssuer() {
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        prefetchExecutors.add(executor);
+        return new RangeNumberIssuer(allocator, executor, 0.8);
+    }
+
     @Test
     void issuersOnManyServersNeverIssueTheSameNumber() throws Exception {
         int servers = 4;
@@ -32,7 +46,7 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
         int perThread = total / threads;
         List<RangeNumberIssuer> issuers = new ArrayList<>();
         for (int i = 0; i < servers; i++) {
-            issuers.add(new RangeNumberIssuer(allocator));
+            issuers.add(newIssuer());
         }
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch start = new CountDownLatch(1);
@@ -74,17 +88,17 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
 
     @Test
     void restartDiscardsRestOfRange() {
-        RangeNumberIssuer a = new RangeNumberIssuer(allocator);
+        RangeNumberIssuer a = newIssuer();
         long a0 = a.next();
         a.next();
         a.next();
         // A 의 범위는 [a0, a0 + 10) 이고 3개만 썼다. A 를 버리면 나머지 7개는 다시 나오지 않아야 한다.
 
-        RangeNumberIssuer b = new RangeNumberIssuer(allocator);
+        RangeNumberIssuer b = newIssuer();
         long b0 = b.next();
         assertThat(b0).isGreaterThanOrEqualTo(a0 + BLOCK_SIZE);
 
-        RangeNumberIssuer c = new RangeNumberIssuer(allocator);
+        RangeNumberIssuer c = newIssuer();
         List<Long> later = new ArrayList<>();
         later.add(b0);
         for (int i = 0; i < 50; i++) {
