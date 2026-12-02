@@ -15,6 +15,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -118,17 +119,16 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
 
     @Test
     void restartDiscardsPrefetchedRangeToo() throws Exception {
-        RangeNumberIssuer a = newIssuer();
+        ExecutorService executorA = Executors.newSingleThreadExecutor();
+        prefetchExecutors.add(executorA);
+        RangeNumberIssuer a = new RangeNumberIssuer(allocator, executorA, 0.8);
         long a0 = a.next();
         // 9개째까지 쓰면 8번째 발급에서 문턱(80%)을 넘어 다음 범위를 미리 받는다
         for (int i = 1; i < 9; i++) {
             a.next();
         }
-        // 미리 받기가 끝나면 next_start 가 a0 + 20 이상이 된다. 짧게 폴링한다(최대 5초)
-        long deadline = System.nanoTime() + 5_000_000_000L;
-        while (nextStart() < a0 + 2 * BLOCK_SIZE && System.nanoTime() < deadline) {
-            Thread.onSpinWait();
-        }
+        // 같은 단일 스레드 실행기에 빈 작업을 넣어 기다린다. 먼저 들어간 미리 받기가 끝난 뒤에야 이 작업이 실행된다(FIFO)
+        executorA.submit(() -> { }).get(5, TimeUnit.SECONDS);
         assertThat(nextStart()).isGreaterThanOrEqualTo(a0 + 2 * BLOCK_SIZE);
         // A 를 버린다. 현재 범위의 남은 1개와 미리 받은 범위 [a0 + 10, a0 + 20) 이 모두 버려진다.
 

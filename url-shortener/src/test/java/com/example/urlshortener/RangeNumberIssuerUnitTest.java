@@ -135,22 +135,8 @@ class RangeNumberIssuerUnitTest {
         assertThat(issuer.next()).isEqualTo(100);
     }
 
-    @Test
-    void survivesAllocatorOutageUntilBufferedNumbersRunOut() {
-        KeyRangeAllocator allocator = mock(KeyRangeAllocator.class);
-        when(allocator.allocate())
-                .thenReturn(new NumberRange(0, 10))
-                .thenReturn(new NumberRange(10, 20))
-                .thenThrow(ShortKeyGenerationException.exhausted());
-        RangeNumberIssuer issuer = new RangeNumberIssuer(allocator, DIRECT, 0.8);
-
-        // 미리 받기가 없었다면 11번째에서 실패했을 것이다
-        for (long expected = 0; expected < 20; expected++) {
-            assertThat(issuer.next()).isEqualTo(expected);
-        }
-        assertThatThrownBy(issuer::next).isInstanceOf(ShortKeyGenerationException.class);
-    }
-
+    // 할당기 장애 버팀의 증명: 다음 범위를 미리 받은 직후 할당기가 죽으면 20번째까지 발급되고 21번째에서 503 이 난다.
+    // 미리 받기가 없었다면 죽은 뒤 바닥(11번째)에서 직접 할당이 실패해 거기서 503 이 났을 것이다.
     @Test
     void exhaustedAfterOutageRetriesOnNextCall() {
         AtomicBoolean down = new AtomicBoolean(false);
