@@ -66,6 +66,7 @@ class RangeStrategyTest extends IntegrationTestSupport {
         String k2 = creator.create("https://example.com/d2/" + UUID.randomUUID());
         long after = nextStart();
 
+        // 비동기 미리 받기가 그 사이 next_start 를 올릴 수 있다(블록 80% 지점). 그러면 before != after 라 건너뛴다.
         // 블록 경계 판정은 결과가 아니라 DB 상태로 한다. 그 사이 새 할당이 없었으면 같은 블록이다.
         assumeTrue(before == after);
 
@@ -91,7 +92,7 @@ class RangeStrategyTest extends IntegrationTestSupport {
             assertThat(repository.findByShortKey(taken).orElseThrow().getOriginalUrl()).isEqualTo(otherUrl);
             assertThat(n2).isGreaterThan(n + 1);
 
-            // 새 할당이 없었던 경우(같은 블록)에만 정확히 n+2 임을 확인한다
+            // 미리 받기가 next_start 를 올렸으면 건너뛴다. 새 할당이 없었던 경우(같은 블록)에만 정확히 n+2 임을 확인한다
             assumeTrue(before == after);
             assertThat(n2).isEqualTo(n + 2);
         } finally {

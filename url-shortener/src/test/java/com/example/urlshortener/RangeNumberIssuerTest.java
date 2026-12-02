@@ -3,6 +3,7 @@ package com.example.urlshortener;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
 import java.util.ArrayList;
@@ -25,6 +26,9 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
     @Autowired
     KeyRangeAllocator allocator;
 
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
     private final List<ExecutorService> prefetchExecutors = new ArrayList<>();
 
     @AfterEach
@@ -40,6 +44,7 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
 
     @Test
     void issuersOnManyServersNeverIssueTheSameNumber() throws Exception {
+        // 발급기는 미리 받기를 켠 채(80%) 만들어진다. 블록 10 이라 2,000개를 내는 동안 미리 받기가 수없이 일어난다
         int servers = 4;
         int threads = 16;
         int total = 2000;
@@ -109,5 +114,40 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
         }
 
         assertThat(later).noneMatch(n -> n >= a0 + 3 && n < a0 + BLOCK_SIZE);
+    }
+
+    @Test
+    void restartDiscardsPrefetchedRangeToo() throws Exception {
+        RangeNumberIssuer a = newIssuer();
+        long a0 = a.next();
+        // 9개째까지 쓰면 8번째 발급에서 문턱(80%)을 넘어 다음 범위를 미리 받는다
+        for (int i = 1; i < 9; i++) {
+            a.next();
+        }
+        // 미리 받기가 끝나면 next_start 가 a0 + 20 이상이 된다. 짧게 폴링한다(최대 5초)
+        long deadline = System.nanoTime() + 5_000_000_000L;
+        while (nextStart() < a0 + 2 * BLOCK_SIZE && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        assertThat(nextStart()).isGreaterThanOrEqualTo(a0 + 2 * BLOCK_SIZE);
+        // A 를 버린다. 현재 범위의 남은 1개와 미리 받은 범위 [a0 + 10, a0 + 20) 이 모두 버려진다.
+
+        RangeNumberIssuer b = newIssuer();
+        RangeNumberIssuer c = newIssuer();
+        List<Long> later = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            later.add(b.next());
+        }
+        for (int i = 0; i < 50; i++) {
+            later.add(c.next());
+        }
+
+        assertThat(later.get(0)).isGreaterThanOrEqualTo(a0 + 2 * BLOCK_SIZE);
+        assertThat(later).noneMatch(n -> n >= a0 + 9 && n < a0 + 2 * BLOCK_SIZE);
+    }
+
+    private long nextStart() {
+        return jdbcTemplate.queryForObject(
+                "SELECT next_start FROM key_range WHERE name = 'short_url'", Long.class);
     }
 }
