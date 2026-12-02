@@ -98,7 +98,15 @@ class RangeNumberIssuer {
 
     private void startPrefetch() {
         try {
-            prefetch = CompletableFuture.supplyAsync(allocator::allocate, prefetchExecutor);
+            CompletableFuture<NumberRange> future =
+                    CompletableFuture.supplyAsync(allocator::allocate, prefetchExecutor);
+            // 실패는 요청에 드러내지 않으므로 여기서 로그를 남긴다. 필드에는 원래 future 를 둔다
+            future.whenComplete((range, e) -> {
+                if (e != null) {
+                    log.warn("다음 범위 미리 받기가 실패했다", e);
+                }
+            });
+            prefetch = future;
         } catch (RejectedExecutionException e) {
             // 종료 중이라 거절되면 요청을 실패시키지 않는다. 바닥에서 직접 할당한다
             log.warn("미리 받기가 거절되었다", e);

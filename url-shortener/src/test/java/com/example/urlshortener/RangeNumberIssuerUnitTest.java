@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -104,8 +105,9 @@ class RangeNumberIssuerUnitTest {
         assertThat(thread.getState()).isIn(Thread.State.WAITING, Thread.State.TIMED_WAITING);
 
         executor.runAll();
+        thread.join(5000);
 
-        assertThat(eleventh.get()).isEqualTo(10L);
+        assertThat(eleventh.get(5, TimeUnit.SECONDS)).isEqualTo(10L);
         verify(allocator, times(2)).allocate();
     }
 
@@ -151,20 +153,35 @@ class RangeNumberIssuerUnitTest {
 
     @Test
     void exhaustedAfterOutageRetriesOnNextCall() {
+        AtomicBoolean down = new AtomicBoolean(false);
+        AtomicLong calls = new AtomicLong();
         KeyRangeAllocator allocator = mock(KeyRangeAllocator.class);
-        when(allocator.allocate())
-                .thenReturn(new NumberRange(0, 10))
-                .thenReturn(new NumberRange(10, 20))
-                .thenThrow(ShortKeyGenerationException.exhausted())
-                .thenReturn(new NumberRange(200, 210));
+        when(allocator.allocate()).thenAnswer(inv -> {
+            if (down.get()) {
+                throw ShortKeyGenerationException.exhausted();
+            }
+            long call = calls.getAndIncrement();
+            if (call == 0) {
+                return new NumberRange(0, 10);
+            }
+            return call == 1 ? new NumberRange(10, 20) : new NumberRange(200, 210);
+        });
         RangeNumberIssuer issuer = new RangeNumberIssuer(allocator, DIRECT, 0.8);
-        for (int i = 0; i < 20; i++) {
-            issuer.next();
-        }
-        // 18번째 이후 미리 받기(3번째 호출)는 실패로 끝났다. 바닥에서 직접 할당(4번째 호출)이 복구된 할당기에서 성공한다
-        long next = issuer.next();
 
-        assertThat(next).isEqualTo(200);
+        // 8번째 발급 직후 [10,20) 미리 받기가 끝난 뒤에 할당기가 죽는다
+        for (long expected = 0; expected < 8; expected++) {
+            assertThat(issuer.next()).isEqualTo(expected);
+        }
+        down.set(true);
+        for (long expected = 8; expected < 20; expected++) {
+            assertThat(issuer.next()).isEqualTo(expected);
+        }
+        // 버퍼를 다 쓴 21번째는 직접 할당도 실패해 예외가 난다
+        assertThatThrownBy(issuer::next).isInstanceOf(ShortKeyGenerationException.class);
+
+        // 소진 예외는 상태를 바꾸지 않으므로 복구되면 다음 호출에서 다시 할당한다
+        down.set(false);
+        assertThat(issuer.next()).isEqualTo(200);
     }
 
     @Test
