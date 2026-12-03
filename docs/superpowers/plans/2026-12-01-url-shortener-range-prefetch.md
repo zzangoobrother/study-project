@@ -54,7 +54,7 @@
   - `waitsForInFlightPrefetchInsteadOfAllocatingAgain`: `ManualExecutor`, 작업을 실행하지 않고 10개 발급. 다른 스레드에서 11번째 `next()` 시작 → 그 스레드 상태가 `WAITING` 또는 `TIMED_WAITING` 이 될 때까지 짧게 폴링(최대 5초) → `runAll()` → 그 스레드 결과는 10, `verify(allocator, times(2)).allocate()`.
   - `failedPrefetchFallsBackToSyncAllocation`: 즉시 실행기. 할당기는 `AtomicBoolean down` 이 true 면 `ShortKeyGenerationException.exhausted()`, false 면 다음 범위([0,10) 다음 [100,110))를 준다. 첫 `next()`(0) 뒤 `down=true`, 2~10번째 발급이 모두 예외 없이 1~9. `down=false` 후 11번째는 100.
   - `survivesAllocatorOutageUntilBufferedNumbersRunOut`: 즉시 실행기. [0,10) → [10,20) → 이후 항상 `ShortKeyGenerationException`. 0~19 의 20개 발급 성공, 21번째는 `ShortKeyGenerationException`. 주석: 미리 받기가 없으면 11번째에서 실패했다.
-  - `exhaustedAfterOutageRetriesOnNextCall` (Review Focus 3): 위 상황 이후 할당기가 [200,210) 을 주도록 바뀌면 다음 `next()` 는 200.
+  - `survivesOutageWithPrefetchedRangeThenRetriesAfterRecovery` (Review Focus 3): 위 상황 이후 할당기가 [200,210) 을 주도록 바뀌면 다음 `next()` 는 200.
   - `onlyOnePrefetchInFlight`: `ManualExecutor`, 9번 발급해도 `pending() == 1`. 그 작업을 실패시키는 경우(할당기가 예외)에는 `runAll()` 뒤 다음 발급에서 `pending() == 1` 로 다시 하나 시작.
   - `prefetchedRangeIsUsedExactlyOnce` (Review Focus 2): 즉시 실행기, 블록 10짜리 범위 3개를 받으며 30개 발급 → 결과가 0..29 순서 그대로(중복·건너뜀 없음), `allocate()` 는 정확히 4회(첫 직접 할당 1 + 각 범위 문턱의 미리 받기 3; 할당기는 [0,10)→[10,20)→[20,30)→[30,40)).
   - `rejectedPrefetchDoesNotFailRequest` (Review Focus 4): 실행기가 항상 `RejectedExecutionException` 을 던진다. 블록 [0,10) → [10,20). 10개 발급 성공, 11번째는 직접 할당으로 10.

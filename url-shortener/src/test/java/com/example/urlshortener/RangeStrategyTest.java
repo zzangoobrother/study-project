@@ -68,6 +68,8 @@ class RangeStrategyTest extends IntegrationTestSupport {
 
         // 비동기 미리 받기가 그 사이 next_start 를 올릴 수 있다(블록 80% 지점). 그러면 before != after 라 건너뛴다.
         // 블록 경계 판정은 결과가 아니라 DB 상태로 한다. 그 사이 새 할당이 없었으면 같은 블록이다.
+        // 블록이 10,000 이라 미리 받기는 거의 시작되지 않는다. 바뀐 전제는 미리 받은 블록으로 넘어가도 next_start 가 그대로라서
+        // before == after 가 '같은 블록' 을 엄밀히 뜻하지 않는다는 점이다. 그래도 미리 받은 블록은 바로 다음 블록(연속)이라 단언은 성립한다.
         assumeTrue(before == after);
 
         assertThat(numberOf(k2, feistel)).isEqualTo(numberOf(k1, feistel) + 1);
@@ -93,6 +95,7 @@ class RangeStrategyTest extends IntegrationTestSupport {
             assertThat(n2).isGreaterThan(n + 1);
 
             // 미리 받기가 next_start 를 올렸으면 건너뛴다. 새 할당이 없었던 경우(같은 블록)에만 정확히 n+2 임을 확인한다
+            // 미리 받은 블록은 바로 다음 블록(연속)이라 next_start 가 그대로여도 n+2 단언은 성립한다
             assumeTrue(before == after);
             assertThat(n2).isEqualTo(n + 2);
         } finally {

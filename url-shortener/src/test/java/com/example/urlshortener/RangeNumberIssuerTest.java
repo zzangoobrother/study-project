@@ -33,8 +33,12 @@ class RangeNumberIssuerTest extends IntegrationTestSupport {
     private final List<ExecutorService> prefetchExecutors = new ArrayList<>();
 
     @AfterEach
-    void shutdownPrefetchExecutors() {
+    void shutdownPrefetchExecutors() throws InterruptedException {
         prefetchExecutors.forEach(ExecutorService::shutdownNow);
+        // 진행 중인 allocate() 는 인터럽트를 무시하고 커밋하므로, 끝날 때까지 기다려 다음 테스트의 next_start 를 흔들지 않게 한다
+        for (ExecutorService executor : prefetchExecutors) {
+            executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
     }
 
     private RangeNumberIssuer newIssuer() {
