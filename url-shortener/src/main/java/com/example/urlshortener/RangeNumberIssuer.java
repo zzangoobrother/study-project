@@ -29,8 +29,12 @@ import java.util.concurrent.RejectedExecutionException;
  *
  * <p>범위는 메모리에만 있으므로 프로세스가 죽으면 남은 번호는 버려진다.
  * 이어 쓰려면 발급할 때마다 위치를 저장해야 하는데, 그 저장이 늦거나 유실되면 중복 발급이 생기므로
- * 일부러 버린다. 재시작하면 현재 범위의 남은 번호와 미리 받은 범위 전체를 버리므로 한 번에 최대 약 블록 2개다.
- * 서버 1,000대가 매일 재시작해도 10년에 약 510억 개(공간의 약 1.4%)다.
+ * 일부러 버린다. 재시작하면 현재 범위의 남은 번호와 미리 받은 범위 전체를 버린다. 미리 받은 블록은 문턱을 넘은 뒤에만
+ * 생기므로 한 번에 최대 {@code 1 + (1 - prefetchAt)} 블록, 0.8 이면 1.2 블록이다. 블록 10,000 이면 재시작당 최대 12,000 개이고,
+ * 서버 1,000대가 매일 재시작해도 10년에 약 438억 개(공간 62^7 의 약 1.2%)다.
+ *
+ * <p>할당기가 죽어 있을 때 바닥에 닿은 요청은 synchronized 안에서 진행 중인 미리 받기의 실패를 기다리고
+ * (대략 Hikari connection-timeout, 기본 30초) 이어서 직접 할당도 시도하므로(또 약 30초) 최대 약 60초까지 걸릴 수 있다. 이전에는 약 30초였다.
  */
 @Component
 @ConditionalOnProperty(name = "shortener.key-strategy", havingValue = "range")
@@ -79,7 +83,7 @@ class RangeNumberIssuer {
                 // 진행 중이면 기다린다. 따로 할당하면 범위가 하나 더 낭비된다
                 range = prefetch.join();
             } catch (RuntimeException e) {
-                log.warn("미리 받기가 실패해 직접 할당한다", e);
+                log.warn("미리 받기가 실패해 직접 할당한다: {}", e.toString());
             }
             prefetch = null;
         }
